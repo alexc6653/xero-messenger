@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discord Clone - Xero</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-servers: #1E1F22;
+            --bg-channels: #2B2D31;
+            --bg-chat: #313338;
+            --bg-members: #2B2D31;
+            --bg-modifier-selected: #3F4147;
+            --bg-modifier-hover: #35373C;
+            --text-normal: #DBDEE1;
+            --text-muted: #949BA4;
+            --text-header: #FFFFFF;
+            --brand: #5865F2;
+            --success: #23A559;
+            --danger: #F23F42;
+        }
+
+        body {
+            font-family: 'gg sans', 'Noto Sans', sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            background: var(--bg-servers);
+            color: var(--text-normal);
+            overflow: hidden;
+        }
+
+        /* 1. SPALTE: SERVERLISTE */
+        #sidebar-servers {
+            width: 72px;
+            background: var(--bg-servers);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 12px;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .server-icon {
+            width: 48px;
+            height: 48px;
+            background: var(--bg-chat);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            color: var(--text-normal);
+            position: relative;
+            text-decoration: none;
+        }
+
+        .server-icon:hover {
+            border-radius: 16px;
+            background: var(--brand);
+            color: white;
+        }
+
+        .server-icon.active {
+            border-radius: 16px;
+            background: var(--brand);
+        }
+
+        .server-icon.active::before {
+            content: "";
+            position: absolute;
+            left: -12px;
+            width: 8px;
+            height: 40px;
+            background: white;
+            border-radius: 0 4px 4px 0;
+        }
+
+        /* 2. SPALTE: KANALLISTE */
+        #sidebar-channels {
+            width: 240px;
+            background: var(--bg-channels);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .channel-header {
+            height: 48px;
+            padding: 0 16px;
+            display: flex;
+            align-items: center;
+            box-shadow: 0 1px 0 rgba(0,0,0,0.2);
+            font-weight: bold;
+            color: var(--text-header);
+        }
+
+        .channel-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 8px;
+        }
+
+        .category-title {
+            padding: 18px 8px 4px;
+            font-size: 12px;
+            font-weight: bold;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .channel-item {
+            padding: 6px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 2px;
+            color: var(--text-muted);
+        }
+
+        .channel-item:hover { background: var(--bg-modifier-hover); color: var(--text-normal); }
+        .channel-item.active { background: var(--bg-modifier-selected); color: white; }
+
+        /* Profil Bereich unten */
+        .user-panel {
+            height: 52px;
+            background: #232428;
+            padding: 0 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .avatar {
+            width: 32px;
+            height: 32px;
+            background: var(--brand);
+            border-radius: 50%;
+            position: relative;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--success);
+            border: 2px solid #232428;
+            border-radius: 50%;
+            position: absolute;
+            bottom: 0;
+            right: 0;
+        }
+
+        /* 3. SPALTE: CHATBEREICH */
+        #main-chat {
+            flex: 1;
+            background: var(--bg-chat);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header {
+            height: 48px;
+            padding: 0 16px;
+            display: flex;
+            align-items: center;
+            box-shadow: 0 1px 0 rgba(0,0,0,0.2);
+            gap: 8px;
+            font-weight: bold;
+        }
+
+        #message-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 0;
+        }
+
+        .message-group {
+            padding: 2px 16px;
+            display: flex;
+            gap: 16px;
+        }
+
+        .message-group:hover { background: rgba(0,0,0,0.02); }
+
+        .msg-avatar {
+            width: 40px;
+            height: 40px;
+            background: #444;
+            border-radius: 50%;
+            flex-shrink: 0;
+            margin-top: 4px;
+        }
+
+        .msg-content {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .msg-user { color: white; font-weight: 500; cursor: pointer; }
+        .msg-user:hover { text-decoration: underline; }
+        .msg-time { font-size: 12px; color: var(--text-muted); margin-left: 8px; font-weight: normal; }
+
+        .msg-text { color: var(--text-normal); line-height: 1.4; margin-top: 2px; }
+        .msg-img { max-width: 400px; max-height: 300px; border-radius: 8px; margin-top: 8px; cursor: pointer; }
+
+        /* Eingabefeld */
+        .chat-input-area {
+            padding: 0 16px 24px;
+        }
+
+        .input-wrapper {
+            background: #383A40;
+            border-radius: 8px;
+            display: flex;
+            padding: 10px 16px;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .plus-btn {
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 20px;
+        }
+
+        .plus-btn:hover { color: var(--text-normal); }
+
+        #msgInput {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--text-normal);
+            font-size: 15px;
+            outline: none;
+            resize: none;
+        }
+
+        /* 4. SPALTE: MITGLIEDERLISTE */
+        #sidebar-members {
+            width: 240px;
+            background: var(--bg-members);
+            display: flex;
+            flex-direction: column;
+            padding: 12px 8px;
+        }
+
+        .member-item {
+            padding: 6px 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            color: var(--text-muted);
+        }
+
+        .member-item:hover { background: var(--bg-modifier-hover); color: var(--text-normal); }
+        .member-name { font-weight: 500; }
+
+        /* Rollen @Mentions Popup */
+        .mention-popup {
+            position: absolute;
+            bottom: 80px;
+            left: 20px;
+            background: #232428;
+            border-radius: 8px;
+            width: 250px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            display: none;
+            z-index: 100;
+        }
+
+        .mention-item {
+            padding: 8px 12px;
+            cursor: pointer;
+        }
+
+        .mention-item:hover { background: var(--brand); color: white; }
+
+        /* File Preview */
+        #file-preview {
+            display: none;
+            color: var(--brand);
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- 1. SPALTE: SERVER -->
+<div id="sidebar-servers">
+    <div class="server-icon" title="Direktnachrichten" onclick="showDMs()">
+        <i class="fa-brands fa-discord" style="font-size: 24px;"></i>
+    </div>
+    <div style="width: 32px; height: 2px; background: #35363C; border-radius: 1px; margin: 4px 0;"></div>
+    <div id="server-list-container"></div>
+</div>
+
+<!-- 2. SPALTE: KANÄLE -->
+<div id="sidebar-channels">
+    <div class="channel-header" id="current-server-name">Dashboard</div>
+    <div class="channel-list" id="channel-list-container">
+        <!-- Wird dynamisch gefüllt -->
+    </div>
+    
+    <!-- User Panel -->
+    <div class="user-panel">
+        <div class="avatar"><div class="status-dot"></div></div>
+        <div style="flex:1; overflow: hidden;">
+            <div style="font-weight: bold; font-size: 13px; color: white;">Xero-Bot</div>
+            <div style="font-size: 11px; color: var(--text-muted);">#0001</div>
+        </div>
+        <div style="display:flex; gap: 10px; color: var(--text-muted);">
+            <i class="fa-solid fa-microphone"></i>
+            <i class="fa-solid fa-gear"></i>
+        </div>
+    </div>
+</div>
+
+<!-- 3. SPALTE: CHAT -->
+<div id="main-chat">
+    <div class="chat-header">
+        <i class="fa-solid fa-hashtag" style="color: var(--text-muted);"></i>
+        <span id="chat-header-name">Kanal auswählen</span>
+    </div>
+
+    <div id="message-list"></div>
+
+    <div class="chat-input-area">
+        <div id="file-preview"></div>
+        <div class="input-wrapper">
+            <label class="plus-btn">
+                <i class="fa-solid fa-circle-plus"></i>
+                <input type="file" id="fileInput" style="display:none" onchange="showFilePreview()">
+            </label>
+            <textarea id="msgInput" rows="1" placeholder="Nachricht an #kanal..." onkeypress="handleKey(event)"></textarea>
+            <div class="plus-btn"><i class="fa-solid fa-face-smile"></i></div>
+        </div>
+    </div>
+</div>
+
+<!-- 4. SPALTE: MITGLIEDER -->
+<div id="sidebar-members">
+    <div class="category-title">Mitglieder</div>
+    <div id="member-list-container"></div>
+</div>
+
+<div id="mentionPopup" class="mention-popup"></div>
+
+<script>
+    const socket = io({
+    transports: ['websocket'] // Erhöht die Stabilität bei Hostern
+});
+    let currentTargetId = null;
+    let isDMMode = false;
+    let mentionData = { members: [], roles: [] };
+
+    window.onload = () => {
+        fetchChannels();
+    };
+
+    async function fetchChannels() {
+        const res = await fetch('/api/list');
+        const data = await res.json();
+        const container = document.getElementById('server-list-container');
+        
+        container.innerHTML = data.guilds.map(g => `
+            <div class="server-icon" title="${g.name}" onclick="selectServer('${g.name}', ${JSON.stringify(g.channels).replace(/"/g, '&quot;')})">
+                ${g.name.substring(0, 2)}
+            </div>
+        `).join('');
+    }
+
+    function selectServer(name, channels) {
+        isDMMode = false;
+        document.getElementById('current-server-name').innerText = name;
+        const container = document.getElementById('channel-list-container');
+        
+        container.innerHTML = `
+            <div class="category-title">Textkanäle</div>
+            ${channels.map(c => `
+                <div class="channel-item" id="chan-${c.id}" onclick="setTarget('${c.id}', '${c.name}', false)">
+                    <i class="fa-solid fa-hashtag"></i> ${c.name}
+                </div>
+            `).join('')}
+        `;
+    }
+
+    function showDMs() {
+        isDMMode = true;
+        document.getElementById('current-server-name').innerText = "Direktnachrichten";
+        const container = document.getElementById('channel-list-container');
+        const savedDMs = JSON.parse(localStorage.getItem('xero_dms') || "[]");
+        
+        container.innerHTML = `
+            <div style="padding:10px;"><input type="text" id="addDMInput" placeholder="User ID hinzufügen..." style="width:100%; background:#1E1F22; border:none; color:white; padding:5px; border-radius:3px;"></div>
+            <div class="category-title">Direktnachrichten</div>
+            ${savedDMs.map(id => `
+                <div class="channel-item" onclick="setTarget('${id}', 'User: ${id}', true)">
+                    <div class="avatar" style="width:24px; height:24px;"><div class="status-dot"></div></div>
+                    ${id.substring(0, 10)}...
+                </div>
+            `).join('')}
+            <div class="channel-item" onclick="promptAddDM()" style="color:var(--success)">+ Neuer Chat</div>
+        `;
+    }
+
+    function promptAddDM() {
+        const id = prompt("Gib die Discord User ID ein:");
+        if(id) {
+            let dms = JSON.parse(localStorage.getItem('xero_dms') || "[]");
+            if(!dms.includes(id)) dms.push(id);
+            localStorage.setItem('xero_dms', JSON.stringify(dms));
+            showDMs();
+        }
+    }
+
+    async function setTarget(id, name, dm) {
+        currentTargetId = id;
+        isDMMode = dm;
+        document.getElementById('chat-header-name').innerText = name;
+        document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+        if(document.getElementById(`chan-${id}`)) document.getElementById(`chan-${id}`).classList.add('active');
+
+        // History laden
+        const res = await fetch(`/api/history/${id}?isDM=${dm}`);
+        const history = await res.json();
+        const list = document.getElementById('message-list');
+        list.innerHTML = "";
+        history.forEach(m => addMessage(m));
+
+        // Mitglieder & Rollen laden (nur Server)
+        if(!dm) {
+            const mRes = await fetch(`/api/mentions/${id}`);
+            mentionData = await mRes.json();
+            renderMembers();
+        } else {
+            document.getElementById('member-list-container').innerHTML = "";
+        }
+    }
+
+    function addMessage(m) {
+        const list = document.getElementById('message-list');
+        const div = document.createElement('div');
+        div.className = 'message-group';
+        
+        let attach = "";
+        if(m.attachments) {
+            m.attachments.forEach(a => {
+                if(a.url.match(/\.(jpg|jpeg|png|gif)$/)) attach += `<img src="${a.url}" class="msg-img">`;
+                else attach += `<div style="padding:10px; background:#2B2D31; border-radius:4px; margin-top:5px;"><a href="${a.url}" target="_blank" style="color:var(--brand)">📎 ${a.name}</a></div>`;
+            });
+        }
+
+        div.innerHTML = `
+            <div class="msg-avatar"></div>
+            <div class="msg-content">
+                <div class="msg-user">${m.author}<span class="msg-time">${m.timestamp}</span></div>
+                <div class="msg-text">${m.content}</div>
+                ${attach}
+            </div>
+        `;
+        list.appendChild(div);
+        list.scrollTop = list.scrollHeight;
+    }
+
+    function renderMembers() {
+        const container = document.getElementById('member-list-container');
+        container.innerHTML = mentionData.members.map(m => `
+            <div class="member-item">
+                <div class="avatar" style="width:32px; height:32px;"><div class="status-dot"></div></div>
+                <div class="member-name">${m.name}</div>
+            </div>
+        `).join('');
+    }
+
+    function showFilePreview() {
+        const file = document.getElementById('fileInput').files[0];
+        const prev = document.getElementById('file-preview');
+        if(file) { prev.innerText = "📎 " + file.name; prev.style.display = "block"; }
+    }
+
+    async function send() {
+        const input = document.getElementById('msgInput');
+        const fileIn = document.getElementById('fileInput');
+        if(!currentTargetId) return;
+
+        const formData = new FormData();
+        formData.append('targetId', currentTargetId);
+        formData.append('message', input.value);
+        formData.append('isDM', isDMMode);
+        if(fileIn.files[0]) formData.append('file', fileIn.files[0]);
+
+        await fetch('/api/send', { method: 'POST', body: formData });
+        
+        input.value = "";
+        fileIn.value = "";
+        document.getElementById('file-preview').style.display = "none";
+    }
+
+    function handleKey(e) { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }
+
+    // Rollen Erwähnungen Popup
+    document.getElementById('msgInput').addEventListener('input', e => {
+        const val = e.target.value;
+        const lastWord = val.split(/\s/).pop();
+        const popup = document.getElementById('mentionPopup');
+
+        if(lastWord.startsWith('@') && !isDMMode) {
+            const query = lastWord.slice(1).toLowerCase();
+            const roles = mentionData.roles.filter(r => r.name.toLowerCase().includes(query));
+            if(roles.length) {
+                popup.style.display = 'block';
+                popup.innerHTML = roles.map(r => `<div class="mention-item" onclick="insertMention('<@&${r.id}>')">@${r.name}</div>`).join('');
+            } else popup.style.display = 'none';
+        } else popup.style.display = 'none';
+    });
+
+    function insertMention(code) {
+        const input = document.getElementById('msgInput');
+        const words = input.value.split(/\s/);
+        words.pop();
+        input.value = words.join(" ") + " " + code + " ";
+        document.getElementById('mentionPopup').style.display = 'none';
+        input.focus();
+    }
+
+    socket.on('new_message', (data) => {
+        if(data.channelId === currentTargetId) addMessage(data);
+    });
+</script>
+
+</body>
+</html>
